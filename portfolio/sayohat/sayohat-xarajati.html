@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <!-- Sahifa telefonda ham to'g'ri ko'rinishi uchun -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sayohat xarajati</title>
+  <style>
+    /* Umumiy ko'rinish: sahifa o'rtada, kengligi cheklangan */
+    body { font-family: system-ui, sans-serif; max-width: 420px; margin: 0 auto; padding: 16px; }
+
+    /* Har bir qator: ism va to'lagan summa yonma-yon */
+    .qator { display: flex; gap: 8px; margin-bottom: 8px; }
+
+    /* Kiritish maydonlari bo'sh joyni teng bo'lib oladi */
+    input { flex: 1; min-width: 0; padding: 10px; font-size: 16px; }
+
+    button { padding: 10px 16px; font-size: 16px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Sayohat xarajati</h1>
+  <p>Do‘stlar bilan sayohat: har kim qancha to‘laydi?</p>
+
+  <!-- Ishtirokchilar qatorlari JavaScript orqali shu yerga qo'shiladi -->
+  <div id="royxat"></div>
+
+  <button id="qoshish">+ Odam qo‘shish</button>
+  <button id="hisoblash">Hisoblash</button>
+
+  <!-- Natija shu yerda chiqadi; aria-live ekran o'quvchiga o'zgarishni bildiradi -->
+  <div id="natija" aria-live="polite"></div>
+
+  <script>
+    const royxat = document.getElementById('royxat');
+    const natija = document.getElementById('natija');
+
+    // Yangi qator yaratadi: ism va to'lagan summa
+    function qatorQoshish() {
+      const qator = document.createElement('div');
+      qator.className = 'qator';
+      qator.innerHTML =
+        '<input class="ism" placeholder="Ism">' +
+        '<input class="summa" type="number" min="0" placeholder="To‘lagan summa">';
+      royxat.appendChild(qator);
+    }
+
+    // Natija oynasiga bitta qator matn yozadi
+    function yozish(matn) {
+      const p = document.createElement('p');
+      p.textContent = matn; // textContent: ism HTML sifatida o'qilmaydi (xavfsiz)
+      natija.appendChild(p);
+    }
+
+    function hisoblash() {
+      natija.textContent = ''; // eski natijani tozalaymiz
+
+      // 1. Ma'lumotlarni yig'amiz. Butunlay bo'sh qatorlar hisobga olinmaydi
+      const odamlar = [...royxat.children]
+        .map((q, i) => {
+          const ism = q.querySelector('.ism').value.trim();
+          const summa = q.querySelector('.summa').value;
+          return { ism: ism || (i + 1) + '-odam', tolagan: Number(summa), bosh: !ism && !summa };
+        })
+        .filter(o => !o.bosh);
+
+      // 2. Xatolarni tekshiramiz
+      if (odamlar.length < 2) return yozish('Kamida 2 kishi kiriting.');
+      if (odamlar.some(o => o.tolagan < 0)) return yozish('Summa manfiy bo‘lmasin.');
+
+      // 3. Jami xarajat va har kimning ulushi
+      const jami = odamlar.reduce((s, o) => s + o.tolagan, 0);
+      const ulush = jami / odamlar.length;
+      yozish('Jami: ' + Math.round(jami).toLocaleString('ru-RU') + ' so‘m');
+      yozish('Har kimga: ' + Math.round(ulush).toLocaleString('ru-RU') + ' so‘m');
+
+      // 4. Farq: musbat bo'lsa pul oladi, manfiy bo'lsa pul beradi
+      const farqlar = odamlar.map(o => ({ ism: o.ism, farq: o.tolagan - ulush }));
+      const oluvchilar = farqlar.filter(o => o.farq > 0);
+      const beruvchilar = farqlar.filter(o => o.farq < 0);
+
+      // 5. Kim kimga qancha berishini aniqlaymiz
+      let i = 0, j = 0;
+      while (i < beruvchilar.length && j < oluvchilar.length) {
+        const b = beruvchilar[i];
+        const o = oluvchilar[j];
+        const pul = Math.min(-b.farq, o.farq); // ikkalasidan kichigi o'tkaziladi
+
+        if (Math.round(pul) > 0) {
+          yozish(b.ism + ' → ' + o.ism + ': ' + Math.round(pul).toLocaleString('ru-RU') + ' so‘m');
+        }
+
+        b.farq += pul;
+        o.farq -= pul;
+        if (b.farq > -0.01) i++; // qarzi tugadi, keyingisiga o'tamiz
+        if (o.farq < 0.01) j++;  // pulini oldi, keyingisiga o'tamiz
+      }
+    }
+
+    document.getElementById('qoshish').addEventListener('click', qatorQoshish);
+    document.getElementById('hisoblash').addEventListener('click', hisoblash);
+
+    // Sahifa ochilganda 3 ta bo'sh qator chiqadi
+    for (let k = 0; k < 3; k++) qatorQoshish();
+  </script>
+</body>
+</html>

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Avtomobil poygasi</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#14332f;display:flex;justify-content:center;align-items:center;height:100vh;height:100dvh;font-family:system-ui,sans-serif;touch-action:none;user-select:none}
+#game{position:relative;width:min(100vw,56.25vh);aspect-ratio:9/16}
+canvas{width:100%;height:100%;display:block}
+button{border:0;cursor:pointer;font:700 18px system-ui;border-radius:14px;background:#ffffffb0;color:#16213a}
+.ctl{position:absolute;bottom:3%;width:25%;height:11%;font-size:30px}
+.top{position:absolute;top:8%;width:13%;aspect-ratio:1;font-size:20px}
+#left{left:4%}#right{right:4%}#mute{left:4%}#pause{right:4%}
+#menu{position:absolute;inset:30% 8% auto;text-align:center;color:#fff}
+#title{font-size:34px;margin-bottom:8px;text-shadow:0 3px #c0392b}
+#info{margin-bottom:16px;line-height:1.5}
+#go{background:#ffc93c;padding:16px 34px}
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="c"></canvas>
+  <button class="top" id="mute" aria-label="Ovoz">🔊</button>
+  <button class="top" id="pause" aria-label="Pauza">⏸</button>
+  <button class="ctl" id="left" aria-label="Chapga">◀</button>
+  <button class="ctl" id="right" aria-label="O‘ngga">▶</button>
+  <div id="menu">
+    <h1 id="title">Avtomobil poygasi</h1>
+    <p id="info">Mashinalardan qoching, tanga yig‘ing.<br>Strelkalar yoki A/D, P — pauza</p>
+    <button id="go">Boshlash</button>
+  </div>
+</div>
+<script>
+const W = 360, H = 640, LANES = [90, 180, 270], CAR_Y = 480;
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+const ratio = Math.min(devicePixelRatio || 1, 2);
+canvas.width = W * ratio; canvas.height = H * ratio; ctx.scale(ratio, ratio);
+
+let state = 'menu', lane, x = 180, cars = [], coins = [];
+let score, lives, speed, shield, gap, road = 0, safe, last = 0;
+let sparks = [], shake = 0;
+let record = 0, muted = false, audio, beat = 0, note = 0;
+try { record = Number(localStorage.getItem('poygaRekord')) || 0; } catch (e) {}
+
+function tone(freq, time = 0.1, type = 'square', volume = 0.08) {
+  if (muted || !audio) return;
+const osc = audio.createOscillator(), amp = audio.createGain();
+  osc.type = type; osc.frequency.value = freq;
+  amp.gain.setValueAtTime(volume, audio.currentTime);
+  amp.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + time);
+  osc.connect(amp).connect(audio.destination);
+  osc.start(); osc.stop(audio.currentTime + time);
+}
+
+function start() {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (Audio && !audio) audio = new Audio();
+  audio?.resume();
+  lane = 1; x = LANES[1]; cars = []; coins = [];
+  score = 0; lives = 3; speed = 240; shield = 0; gap = 200; safe = 1;
+  sparks = []; shake = 0;
+  state = 'play'; $('menu').hidden = true;
+}
+
+function burst(px, py, color, count) {
+  for (let i = 0; i < count; i++) sparks.push({
+    x: px, y: py, color, life: 0.3 + Math.random() * 0.5,
+    vx: Math.random() * 320 - 160, vy: Math.random() * 340 - 220
+  });
+}
+
+function showMenu(title, info, button) {
+  $('title').textContent = title;
+  $('info').textContent = info;
+  $('go').textContent = button;
+  $('menu').hidden = false;
+}
+function togglePause() {
+  if (state === 'play') {
+    state = 'pause';
+    showMenu('Pauza', 'O‘yin to‘xtatildi', 'Davom etish');
+  } else if (state === 'pause') {
+    state = 'play'; $('menu').hidden = true;
+  }
+}
+
+function move(dir) {
+  if (state === 'play') lane = Math.max(0, Math.min(2, lane + dir));
+}
+
+// Har qatorda kamida bitta ochiq yo'lak qoladi va u oldingisiga qo'shni bo'ladi
+function spawnRow() {
+  const options = [safe - 1, safe, safe + 1].filter(i => i >= 0 && i <= 2);
+safe = options[Math.floor(Math.random() * options.length)];
+  const blocked = [0, 1, 2].filter(i => i !== safe).sort(() => Math.random() - 0.5);
+  const count = score > 300 && Math.random() < 0.45 ? 2 : 1;
+  const colors = ['#e8edf2', '#f0b429', '#4dabf7', '#9775fa'];
+  blocked.slice(0, count).forEach(i => cars.push({
+    x: LANES[i], y: -60, color: colors[Math.floor(Math.random() * colors.length)]
+  }));
+  if (Math.random() < 0.5) coins.push({ x: LANES[safe], y: -60 });
+}
+
+function update(dt) {
+  speed = Math.min(620, speed + 6 * dt);
+  const step = speed * dt;
+  road = (road + step) % 80;
+  score += step / 20;
+  shield = Math.max(0, shield - dt);
+  x += (LANES[lane] - x) * Math.min(1, dt * 18);
+
+  gap -= step;
+  if (gap <= 0) { spawnRow(); gap = Math.max(290, speed * 0.6); }
+
+  cars.forEach(o => o.y += step);
+  coins.forEach(o => o.y += step);
+
+  coins = coins.filter(o => {
+    if (Math.abs(o.x - x) < 34 && Math.abs(o.y - CAR_Y) < 55) {
+      score += 50; tone(990, 0.12, 'sine', 0.15);
+      burst(o.x, o.y, '#ffd43b', 14);
+      return false;
+  }
+    return o.y < H + 40;
+  });
+
+  const hit = shield === 0 &&
+    cars.find(o => Math.abs(o.x - x) < 42 && Math.abs(o.y - CAR_Y) < 78);
+  if (hit) {
+    lives--; shield = 1.8; shake = 0.35;
+    burst(x, CAR_Y - 30, '#ff922b', 40); tone(90, 0.4, 'sawtooth', 0.2);
+    cars = cars.filter(o => o !== hit);
+    if (lives === 0) gameOver();
+  }
+  cars = cars.filter(o => o.y < H + 80);
+
+  beat += dt;
+  if (beat > 0.24) {
+    beat = 0;
+    const melody = [131, 165, 196, 165, 147, 175, 220, 175];
+    tone(melody[note++ % melody.length], 0.18, 'triangle', 0.06);
+  }
+}
+
+function gameOver() {
+  state = 'over';
+  const points = Math.floor(score);
+  if (points > record) {
+    record = points;
+    try { localStorage.setItem('poygaRekord', record); } catch (e) {}
+  }
+showMenu('O‘yin tugadi', `Ball: ${points}, rekord: ${record}`, 'Qayta boshlash');
+
+function box(px, py, w, h, color, r = 6) {
+  ctx.fillStyle = color; ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(px, py, w, h, r); else ctx.rect(px, py, w, h);
+  ctx.fill();
+}
+
+function drawCar(cx, cy, color) {
+  box(cx - 24, cy - 40, 52, 92, '#0004', 14);
+  for (const wy of [-30, 16]) {
+    box(cx - 29, cy + wy, 8, 20, '#111', 3);
+    box(cx + 21, cy + wy, 8, 20, '#111', 3);
+  }
+  box(cx - 25, cy - 45, 50, 90, color, 14);
+  box(cx - 18, cy - 20, 36, 20, '#1d2b45');
+  box(cx - 18, cy + 18, 36, 12, '#1d2b45', 4);
+  box(cx - 4, cy - 44, 8, 22, '#fff9', 2);
+  box(cx - 20, cy - 43, 10, 5, '#fff3bf', 2);
+  box(cx + 10, cy - 43, 10, 5, '#fff3bf', 2);
+}
+
+function draw() {
+  box(0, 0, W, H, '#1f6f5c', 0);
+  ctx.save();
+  if (shake > 0) ctx.translate(Math.random() * 12 - 6, Math.random() * 8 - 4);
+  box(40, 0, 280, H, '#2b3656', 0);
+  for (let y = road - 80; y < H; y += 80) {
+    for (const px of [35, 317]) {
+ box(px, y, 8, 40, '#e03131', 0);
+      box(px, y + 40, 8, 40, '#f1f3f5', 0);
+    }
+    for (const px of [133, 223]) box(px, y, 5, 45, '#ffffffaa', 2);
+    for (const px of [16, 344]) {
+      ctx.fillStyle = '#2f9e44'; ctx.beginPath();
+      ctx.arc(px, y + 20, 13, 0, 7); ctx.fill();
+    }
+  }
+  coins.forEach(o => {
+    ctx.fillStyle = '#ffd43b'; ctx.strokeStyle = '#e67700'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(o.x, o.y, 14, 0, 7); ctx.fill(); ctx.stroke();
+  });
+  cars.forEach(o => drawCar(o.x, o.y, o.color));
+  if (!shield || Math.floor(shield * 10) % 2) drawCar(x, CAR_Y, '#e03131');
+
+  sparks.forEach(p => {
+    ctx.fillStyle = p.color; ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(1, p.life * 6), 0, 7); ctx.fill();
+  });
+  ctx.restore();
+
+  if (state === 'menu') return;
+  box(70, 10, 220, 32, '#0009', 10);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
+ ctx.fillText(`Ball: ${Math.floor(score)} | Rekord: ${record}`, W / 2, 31);
+  ctx.font = '20px system-ui';
+ ctx.fillText('❤️'.repeat(lives), W / 2, 68);
+  ctx.font = 'bold 14px system-ui';
+  ctx.fillText(`Daraja: ${1 + Math.floor(score / 500)}`, W / 2, 92);
+}
+function loop(time) {
+  const dt = Math.min((time - last) / 1000, 0.05);
+  last = time;
+  if (state === 'play') update(dt);
+  if (state !== 'pause') {
+    shake = Math.max(0, shake - dt);
+    sparks.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt; });
+    sparks = sparks.filter(p => p.life > 0);
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function press(id, action) {
+  $(id).addEventListener('pointerdown', e => { e.preventDefault(); action(); });
+}
+press('left', () => move(-1));
+press('right', () => move(1));
+$('pause').onclick = togglePause;
+$('mute').onclick = () => {
+  muted = !muted;
+  $('mute').textContent = muted ? '🔇' : '🔊';
+};
+$('go').onclick = () => state === 'pause' ? togglePause() : start();
+
+addEventListener('keydown', e => {
+  if (['ArrowLeft', 'KeyA'].includes(e.code)) move(-1);
+  if (['ArrowRight', 'KeyD'].includes(e.code)) move(1);
+  if (e.code === 'KeyP' && !e.repeat) togglePause();
+  if (e.code === 'Enter' && (state === 'menu' || state === 'over')) {
+e.preventDefault(); start();
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'play') togglePause();
+});
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+

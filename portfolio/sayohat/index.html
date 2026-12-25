@@ -1,0 +1,138 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sayohat xarajati</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 30px 15px;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #dbeafe, #e0e7ff);
+  min-height: 100vh;
+}
+
+.container {
+  max-width: 500px;
+  margin: 30px auto;
+  background: white;
+  padding: 25px;
+  border-radius: 18px;
+  box-shadow: 0 5px 25px #0002;
+}
+
+h1 {
+  text-align: center;
+  color: #243b70;
+}
+
+p {
+  text-align: center;
+  color: #555;
+}
+
+input {
+  width: 100%;
+  padding: 13px;
+  margin: 8px 0;
+  border: 1px solid #bbb;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 15px;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #1d4ed8;
+}
+
+#javob {
+  margin-top: 20px;
+  padding: 15px;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e40af;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Sayohat xarajati</h1>
+<p>Do‘stlar bilan sayohat: har kim qancha to‘laydi?</p>
+
+<input id="taksi" placeholder="Taksi (so‘m)">
+<input id="ovqat" placeholder="Ovqat (so‘m)">
+<input id="chipta" placeholder="Chipta (so‘m)">
+<input id="kishi" placeholder="Necha kishi">
+
+<button onclick="hisoblash()">Hisoblash</button>
+
+<div id="javob"></div>
+
+</div>
+
+<script>
+function hisoblash() {
+
+  const taksi = document.getElementById("taksi").value;
+  const ovqat = document.getElementById("ovqat").value;
+  const chipta = document.getElementById("chipta").value;
+  const kishi = document.getElementById("kishi").value;
+
+  const javob = document.getElementById("javob");
+
+  if (taksi === "" || ovqat === "" ||
+      chipta === "" || kishi === "") {
+    javob.textContent = "Xarajatlarni kiriting!";
+    return;
+  }
+
+  const sonlar = [taksi, ovqat, chipta, kishi];
+
+  if (sonlar.some(x => !/^\d+(\.\d+)?$/.test(x))) {
+    javob.textContent = "Faqat son kiriting!";
+    return;
+  }
+
+  const t = Number(taksi);
+  const o = Number(ovqat);
+  const c = Number(chipta);
+  const k = Number(kishi);
+
+  if (k === 0) {
+    javob.textContent = "Kamida 1 kishi bo‘lsin!";
+    return;
+  }
+
+  const jami = t + o + c;
+  const harKishi = Math.round(jami / k);
+
+  javob.textContent =
+    "Har bir kishi: " +
+    harKishi.toLocaleString("uz-UZ") + " so‘m";
+}
+</script>
+
+</body>
+</html>
